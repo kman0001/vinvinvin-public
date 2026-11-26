@@ -1,3 +1,4 @@
+import re
 import shutil
 import tempfile
 from datetime import datetime, timezone
@@ -187,6 +188,58 @@ def can_skip_item(
         return False
 
     return item.photo == destination
+
+
+def get_category_rename_filename(
+    cached_item,
+    item,
+    category_map,
+    sync_engine
+):
+    """Return the mapped filename when only its category prefix changed."""
+
+    if not cached_item:
+        return None
+
+    cached_filename = cached_item.get(
+        "filename"
+    )
+
+    if not cached_filename:
+        return None
+
+    cached_filename = Path(
+        str(cached_filename)
+    ).name
+
+    destination = sync_engine.get_primary_destination(
+        cached_filename
+    )
+
+    if not destination or item.photo != destination:
+        return None
+
+    match = re.fullmatch(
+        r"(?P<prefix>.+)_(?P<digest>[0-9a-f]{64})\.webp",
+        cached_filename,
+        flags=re.IGNORECASE
+    )
+
+    if not match:
+        return None
+
+    expected_prefix = get_category_prefix(
+        item.category,
+        category_map
+    )
+
+    if match.group("prefix") == expected_prefix:
+        return None
+
+    return (
+        f"{expected_prefix}_"
+        f"{match.group('digest')}.webp"
+    )
 
 
 def process_local_source(
@@ -527,6 +580,33 @@ def process_images(
                 )
             )
 
+            pending_rename_filename = (
+                get_category_rename_filename(
+                    sync_engine.get_cached_item(
+                        menu_hash
+                    ),
+                    item,
+                    category_map,
+                    sync_engine
+                )
+            )
+
+            if pending_rename_filename:
+                renamed_item = sync_engine.rename_cached_item(
+                    key=menu_hash,
+                    category=item.category,
+                    name=item.name,
+                    filename=pending_rename_filename
+                )
+
+                if renamed_item:
+                    pending_item = dict(
+                        pending_item
+                    )
+                    pending_item["filename"] = (
+                        pending_rename_filename
+                    )
+
             sheet_update = (
                 _pending_to_sheet_update(
                     pending_item,
@@ -558,6 +638,48 @@ def process_images(
         cached_item = sync_engine.get_cached_item(
             menu_hash
         )
+
+        rename_filename = get_category_rename_filename(
+            cached_item,
+            item,
+            category_map,
+            sync_engine
+        )
+
+        if rename_filename:
+            renamed_item = sync_engine.rename_cached_item(
+                key=menu_hash,
+                category=item.category,
+                name=item.name,
+                filename=rename_filename
+            )
+
+            if renamed_item:
+                destination = (
+                    sync_engine.get_primary_destination(
+                        renamed_item.get(
+                            "filename"
+                        )
+                    )
+                )
+
+                if destination:
+                    sheet_updates.append(
+                        {
+                            "category": item.category,
+                            "name": item.name,
+                            "destination": destination
+                        }
+                    )
+
+            else:
+                print(
+                    "[ERROR] Could not rename cached image; "
+                    f"keeping existing image: {item.name}",
+                    flush=True
+                )
+
+            continue
 
         # ====================================================
         # 이미 처리된 항목

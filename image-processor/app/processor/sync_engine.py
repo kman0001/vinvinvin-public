@@ -1,3 +1,4 @@
+import tempfile
 from datetime import datetime
 from pathlib import Path
 
@@ -644,6 +645,128 @@ class SyncEngine:
             storage_status=storage_modes,
             primary_storage=self.primary_storage
         )
+
+    def rename_cached_item(
+        self,
+        key,
+        category,
+        name,
+        filename
+    ):
+        """Copy a cached image byte-for-byte to its mapped filename."""
+
+        previous_item = self.cache.get(
+            key
+        ) or {}
+
+        previous_filename = self._get_cached_filename(
+            previous_item
+        )
+
+        if not previous_filename or not filename:
+            return None
+
+        primary_name = (
+            previous_item.get("primary")
+            or self.primary_storage
+        )
+        primary_storage = self._get_storage(
+            primary_name
+        )
+
+        if primary_storage is None:
+            print(
+                "[ERROR] Cannot rename cached image: "
+                f"primary storage {primary_name!r} is unavailable",
+                flush=True
+            )
+            return None
+
+        if not primary_storage.exists(
+            previous_filename
+        ):
+            print(
+                "[ERROR] Cannot rename cached image; source is missing: "
+                f"{primary_name}/{previous_filename}",
+                flush=True
+            )
+            return None
+
+        storage_modes = {}
+
+        try:
+            with tempfile.TemporaryDirectory(
+                prefix="image-rename-"
+            ) as temporary_directory:
+                source = Path(
+                    temporary_directory
+                ) / previous_filename
+
+                primary_storage.download(
+                    previous_filename,
+                    source
+                )
+
+                for storage_name, storage in self.storages:
+                    storage.upload(
+                        source,
+                        filename
+                    )
+                    storage_modes[
+                        storage_name
+                    ] = self._get_output_mode(
+                        storage
+                    )
+
+        except Exception as exc:
+            print(
+                "[ERROR] Cached image rename upload failed; "
+                f"old files were kept: {exc}",
+                flush=True
+            )
+            return None
+
+        expected_storages = {
+            storage_name
+            for storage_name, _ in self.storages
+        }
+
+        if set(storage_modes) != expected_storages:
+            print(
+                "[ERROR] Not all storage operations completed; "
+                "old files were kept",
+                flush=True
+            )
+            return None
+
+        for storage_name, storage in self.storages:
+            try:
+                if storage.exists(previous_filename):
+                    storage.delete(previous_filename)
+            except Exception as exc:
+                print(
+                    "[WARN] Failed removing old image after rename: "
+                    f"{storage_name}/{previous_filename}: {exc}",
+                    flush=True
+                )
+
+        result = self._set_synced_item(
+            key=key,
+            category=category,
+            name=name,
+            filename=filename,
+            storage_status=storage_modes,
+            primary_storage=primary_name
+        )
+
+        if result:
+            print(
+                "[INFO] Renamed cached image without reprocessing: "
+                f"{previous_filename} -> {filename}",
+                flush=True
+            )
+
+        return result
 
     # ============================================================
     # Delete
