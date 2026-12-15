@@ -3,6 +3,9 @@ import { showMenu } from "./menu/menu.js";
 import { showNotice } from "./ui/notice.js";
 import { initLightbox } from "./ui/lightbox.js";
 import { hideLoading } from "./ui/loading.js";
+import { polyfillCountryFlagEmojis } from "https://cdn.jsdelivr.net/npm/country-flag-emoji-polyfill@0.1.10/dist/index.mjs";
+
+polyfillCountryFlagEmojis();
 
 // ===========================
 // Initialize
