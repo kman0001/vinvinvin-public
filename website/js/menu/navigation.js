@@ -46,9 +46,6 @@ export function initNavigationObserver() {
 
     function updateActiveNavigation() {
 
-        const nav = document.getElementById("category-nav");
-        const navHeight = nav ? nav.offsetHeight : 0;
-
         let currentSection = sections[0];
 
         sections.forEach(section => {
@@ -56,7 +53,16 @@ export function initNavigationObserver() {
             const sectionTop =
                 section.getBoundingClientRect().top;
 
-            if (sectionTop <= navHeight + 20) {
+            const scrollMarginTop =
+                parseFloat(
+                    window.getComputedStyle(section)
+                        .scrollMarginTop
+                );
+
+            if (
+                Number.isFinite(scrollMarginTop) &&
+                sectionTop <= scrollMarginTop + 1
+            ) {
                 currentSection = section;
             }
 
