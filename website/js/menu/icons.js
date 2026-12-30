@@ -93,8 +93,7 @@ export function getFlag(country) {
 
 const CATEGORY_ICONS = {
     "맥주": "🍺",
-    "위스키": "🥃",
-    "꼬냑": "🥃"
+    "위스키&꼬냑": "🥃"
 };
 
 export function getTypeIcon(category) {
